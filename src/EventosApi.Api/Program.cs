@@ -7,6 +7,7 @@ using EventosApi.Infrastructure.Persistencia;
 using EventosApi.Infrastructure.Salud;
 using LL.Hosting;
 using LL.Security;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
@@ -67,6 +68,22 @@ else
         opciones.Authority = emisor;
         opciones.Audience = audiencia;
     });
+
+    // El emisor local del compose habla HTTP dentro de la red de Docker. Solo
+    // se relaja el transporte, nunca la firma, el emisor, la audiencia ni el
+    // rol, y solo en Development. En cualquier otro entorno el arranque falla.
+    if (builder.Configuration.GetValue<bool>("Autenticacion:PermitirHttpLocal"))
+    {
+        if (!builder.Environment.IsDevelopment())
+        {
+            throw new InvalidOperationException(
+                "Autenticacion:PermitirHttpLocal solo se admite en Development.");
+        }
+
+        builder.Services.Configure<JwtBearerOptions>(
+            JwtBearerDefaults.AuthenticationScheme,
+            opciones => opciones.RequireHttpsMetadata = false);
+    }
 }
 
 var app = builder.Build();

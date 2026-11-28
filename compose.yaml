@@ -1,8 +1,11 @@
 name: eventos-api
 
-# Levanta API y Postgres. El build de la API necesita el PAT de solo lectura del
-# feed de GitHub Packages: expórtalo antes de `docker compose up`.
+# Levanta API, Postgres y el emisor OIDC local. El build de la API necesita el
+# PAT de solo lectura del feed de GitHub Packages: expórtalo antes de
+# `docker compose up`.
 #   export GH_PACKAGES_TOKEN="<pat-de-solo-lectura>"
+#   export EMISOR_CLIENTE_SECRETO="<secreto-local>"
+#   export EMISOR_CLAVE_CONTRASENA="<contrasena-local>"
 # Las credenciales de abajo son locales y no sirven fuera de este compose.
 
 services:
@@ -22,6 +25,24 @@ services:
       timeout: 3s
       retries: 12
 
+  emisor:
+    build:
+      context: .
+      dockerfile: tools/EmisorLocal/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Emisor__Issuer: "http://emisor:8080/"
+      Emisor__Audiencia: "eventos-api"
+      Emisor__ClienteId: "cliente-local"
+      Emisor__ClienteSecreto: "${EMISOR_CLIENTE_SECRETO:?falta EMISOR_CLIENTE_SECRETO}"
+      Emisor__Rol: "eventos.consumir"
+      Emisor__Claves: "/app/keys"
+      Emisor__ClaveContrasena: "${EMISOR_CLAVE_CONTRASENA:?falta EMISOR_CLAVE_CONTRASENA}"
+      ConnectionStrings__Emisor: "Data Source=/app/data/emisor.db"
+    volumes:
+      - emisor-datos:/app/data
+      - emisor-claves:/app/keys
+
   api:
     build:
       context: .
@@ -30,11 +51,15 @@ services:
     depends_on:
       base:
         condition: service_healthy
+      emisor:
+        condition: service_healthy
     environment:
+      ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Cola: "Host=base;Port=5432;Database=eventos;Username=eventos;Password=${POSTGRES_PASSWORD:-eventos-local}"
       Database__MigrarAlArrancar: "true"
-      Autenticacion__Emisor: "${ENTRA_EMISOR:?falta ENTRA_EMISOR (URL del emisor de Entra ID)}"
-      Autenticacion__Audiencia: "${ENTRA_AUDIENCIA:?falta ENTRA_AUDIENCIA (audiencia de la API)}"
+      Autenticacion__Emisor: "http://emisor:8080/"
+      Autenticacion__Audiencia: "eventos-api"
+      Autenticacion__PermitirHttpLocal: "true"
     ports:
       - "127.0.0.1:8080:8080"
 
@@ -44,3 +69,5 @@ secrets:
 
 volumes:
   datos-base:
+  emisor-datos:
+  emisor-claves:
