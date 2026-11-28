@@ -159,6 +159,8 @@ jobs:
         with:
           scan-type: image
           image-ref: emisor-local:ci
+          output: trivy-image-emisor.sarif
+          category: trivy-image-emisor
           upload: ${{ github.event.repository.visibility == 'public' }}
 
   links:
