@@ -5,6 +5,12 @@
 **/*.user
 **/appsettings.Local.json
 .env*
+keys/
+*.pfx
+*.p12
+*.db
+*.db-wal
+*.db-shm
 .vs
 .vscode
 .idea

@@ -83,7 +83,7 @@ Las reglas viven en `Evento`, sin EF Core, sin HTTP y sin reloj propio: cada ope
 - La tabla `evento` de la fase de persistencia usa `estado` con `check` sobre los cinco valores e `intentos` con `check (intentos between 0 and 5)`; el dominio ya no deja pasar otro valor.
 - `EntregaAbandonada` también se persiste (`entrega_abandonada`, por defecto `false`). Sin esa columna, al recargar el evento se perdería el congelado de la carga y volvería el caso que cierra §2.5.
 - La entrega es al menos una vez. El consumidor debe ser idempotente, el hash del commit es la prueba de aplicación y el ack o el nack exigen la entrega vigente.
-- La autenticación y los permisos `eventos.publicar`, `eventos.consumir` y `eventos.leer` forman parte del contrato y se implementan en la fase de acceso; desde EV-11 el host los exige, con `/health` como única ruta anónima fuera de Development. Cada operación declara su permiso con `x-permiso`.
+- La autenticación y los permisos `eventos.publicar`, `eventos.consumir` y `eventos.leer` forman parte del contrato y se implementan en la fase de acceso; desde la fase de acceso el host los exige, con `/health` como única ruta anónima fuera de Development. Cada operación declara su permiso con `x-permiso`.
 - La sonda se queda en `/health`, la ruta que ya expone el host; el contrato no inventa un alias.
 - Un cambio incompatible del sobre o de las rutas abre `v2` bajo `/v2` y conserva `/v1` hasta que no queden consumidores. El número va en el nombre del archivo y en la versión de `info`.
 - `disponible_en` es interno. Si el panel necesita ver cuándo toca el reintento, se añade en `v2`; no se cuela en `v1`.

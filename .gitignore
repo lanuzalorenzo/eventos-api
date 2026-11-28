@@ -50,5 +50,10 @@ trivy-*.sarif
 *.db-shm
 data/
 
+# Claves locales del emisor (nunca versionar)
+*.pfx
+*.p12
+keys/
+
 # Azure Functions local settings
 functions/**/local.settings.json
