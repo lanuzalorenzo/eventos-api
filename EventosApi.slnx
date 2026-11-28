@@ -7,5 +7,9 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/EventosApi.Tests/EventosApi.Tests.csproj" />
+    <Project Path="tests/EmisorLocal.Tests/EmisorLocal.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/EmisorLocal/EmisorLocal.csproj" />
   </Folder>
 </Solution>

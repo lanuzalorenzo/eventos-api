@@ -26,6 +26,8 @@ El sobre lleva `id` (ULID con prefijo `evt_`), `tipo`, `carga` (hasta 64 KiB en 
 
 Todas las rutas `/v1` exigen un token bearer con el permiso de la tabla; `/health` es anónima y, en Development, también lo es `/openapi`. El host valida emisor, audiencia, firma y vigencia con `LL.Security`; fuera de Testing no arranca sin emisor y audiencia válidos, y no hay opción para desactivar la autenticación. En Entra ID, cada permiso es un rol de aplicación (`roles`), que el host lee como `ClaimTypes.Role`; en las pruebas de contrato se usa el emisor local del paquete con el mismo claim.
 
+El stack local usa el emisor OpenIddict de [`tools/EmisorLocal`](tools/EmisorLocal/README.md), que habla HTTP dentro de la red de Docker. Para ese caso, `Autenticacion:PermitirHttpLocal=true` desactiva únicamente `RequireHttpsMetadata` y solo se admite en Development; fuera de Development el arranque falla. No relaja la firma, el emisor, la audiencia ni el rol. La decisión está en [ADR-0006](docs/adr/0006-emisor-local-y-http-en-development.md).
+
 ## Estructura
 
 - `src/EventosApi.Domain`: el evento, sus estados y sus invariantes. Sin dependencias.
@@ -40,24 +42,25 @@ La regla de dependencias es `Domain ← Application ← Infrastructure ← Api`.
 
 ## Puesta en marcha
 
-Con Docker, API y PostgreSQL 18 en un solo paso. El build necesita un PAT de solo lectura del feed de GitHub Packages, que exige token incluso para leer paquetes públicos:
+Con Docker, API, PostgreSQL 18 y el emisor OIDC local en un solo paso. El build necesita un PAT de solo lectura del feed de GitHub Packages, que exige token incluso para leer paquetes públicos:
 
 ```bash
 export GH_PACKAGES_TOKEN="<pat-de-solo-lectura>"
-export ENTRA_EMISOR="https://login.microsoftonline.com/<tenant-id>/v2.0"
-export ENTRA_AUDIENCIA="api://<app-id>"
+export EMISOR_CLIENTE_SECRETO="<secreto-local>"
+export EMISOR_CLAVE_CONTRASENA="<contrasena-local>"
 docker compose up -d --build
 curl http://localhost:8080/health
 ```
 
-`compose.yaml` fija credenciales locales que no sirven fuera de ese entorno y aplica la migración al arrancar (`Database:MigrarAlArrancar`). La API escucha en `127.0.0.1:8080`. Sin `ENTRA_EMISOR` ni `ENTRA_AUDIENCIA`, compose no arranca: no hay modo anónimo.
+`compose.yaml` fija credenciales locales que no sirven fuera de ese entorno y aplica la migración al arrancar (`Database:MigrarAlArrancar`). La API escucha en `127.0.0.1:8080`; el emisor no se publica y solo lo ven la API y el consumidor en la red de Docker. Sin `EMISOR_CLIENTE_SECRETO` ni `EMISOR_CLAVE_CONTRASENA`, compose no arranca: no hay modo anónimo.
 
-Para ejecutar el host contra una base ya levantada:
+Para ejecutar el host contra una base y un emisor ya levantados, publica el emisor en un puerto local y exporta su URL:
 
 ```bash
 export GH_PACKAGES_TOKEN="<pat-de-solo-lectura>"
-export Autenticacion__Emisor="https://login.microsoftonline.com/<tenant-id>/v2.0"
-export Autenticacion__Audiencia="api://<app-id>"
+export Autenticacion__Emisor="http://localhost:8081/"
+export Autenticacion__Audiencia="eventos-api"
+export Autenticacion__PermitirHttpLocal="true"
 dotnet run --project src/EventosApi.Api
 ```
 

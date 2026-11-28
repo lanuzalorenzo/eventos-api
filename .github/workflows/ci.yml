@@ -145,6 +145,22 @@ jobs:
           image-ref: ${{ steps.image.outputs.tag }}
           upload: ${{ github.event.repository.visibility == 'public' }}
 
+      - name: Construir la imagen del emisor local
+        run: docker build -f tools/EmisorLocal/Dockerfile -t emisor-local:ci .
+
+      - name: Verificar que el emisor no ejecuta como root
+        run: |
+          emisor_uid="$(docker run --rm --entrypoint id emisor-local:ci -u)"
+          echo "UID del emisor: ${emisor_uid}"
+          test "${emisor_uid}" != "0"
+
+      - name: Escanear la imagen del emisor con Trivy
+        uses: lanuzalorenzo/core/actions/scan@v1.8
+        with:
+          scan-type: image
+          image-ref: emisor-local:ci
+          upload: ${{ github.event.repository.visibility == 'public' }}
+
   links:
     name: Enlaces relativos
     runs-on: ubuntu-latest
