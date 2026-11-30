@@ -81,7 +81,7 @@ Los paquetes `LL.Security` y `LL.Hosting` aportan JWT con emisor y audiencia obl
 
 ## Observabilidad
 
-La telemetría sale de una sola fuente, `EventosApi`: una traza por operación de la cola; las que operan sobre un evento llevan la etiqueta `evento.id`, y los contadores `eventos.publicados`, `eventos.reclamados`, `eventos.aplicados`, `eventos.fallidos` y `eventos.muertos` cuentan las transiciones. Los logs de cambio de estado llevan el identificador y nunca la carga; el log de comandos de EF queda en `Warning` para que el `jsonb` no acabe en una línea. `/health` comprueba proceso y base.
+La telemetría sale de una sola fuente, `EventosApi`: una traza por operación de la cola; las que operan sobre un evento llevan la etiqueta `evento.id`, y los contadores `eventos.publicados`, `eventos.reclamados`, `eventos.aplicados`, `eventos.fallidos`, `eventos.muertos` y `eventos.leases.vencidos` cuentan las transiciones y los leases caducados. Los logs de cambio de estado llevan el identificador y nunca la carga; el log de comandos de EF queda en `Warning` para que el `jsonb` no acabe en una línea. `/health` comprueba proceso y base.
 
 ## Verificación
 

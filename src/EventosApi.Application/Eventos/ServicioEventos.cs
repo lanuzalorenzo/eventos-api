@@ -70,6 +70,7 @@ public sealed class ServicioEventos(
 
         var ahora = reloj.GetUtcNow();
         var apartados = new List<Evento>();
+        var vencidos = new HashSet<string>(StringComparer.Ordinal);
 
         var evento = await cola.EnTransaccionAsync(async (transaccion, ct) =>
         {
@@ -88,6 +89,7 @@ public sealed class ServicioEventos(
                 if (candidato.Estado == EstadoEvento.Reclamado)
                 {
                     candidato.VencerLease(ahora);
+                    vencidos.Add(candidato.Id);
                 }
                 else if (candidato.Estado == EstadoEvento.Fallido)
                 {
@@ -116,6 +118,13 @@ public sealed class ServicioEventos(
                 }
             }
         }, cancelacion);
+
+        // Los contadores se suman solo con la transacción confirmada: una
+        // vuelta que se revierte no deja un lease vencido que no existe.
+        if (vencidos.Count > 0)
+        {
+            Telemetria.LeasesVencidos.Add(vencidos.Count);
+        }
 
         foreach (var apartado in apartados)
         {
