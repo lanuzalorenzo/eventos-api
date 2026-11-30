@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -84,6 +85,56 @@ public sealed class ObservabilidadTests : IAsyncLifetime
         Assert.Equal(
             0,
             despues.GetValueOrDefault("eventos.muertos") - antes.GetValueOrDefault("eventos.muertos"));
+        Assert.Equal(
+            0,
+            despues.GetValueOrDefault("eventos.leases.vencidos") - antes.GetValueOrDefault("eventos.leases.vencidos"));
+    }
+
+    [Fact]
+    public async Task El_lease_vencido_reentregado_cuenta_una_vez()
+    {
+        var id = NuevoId();
+        var tipo = TipoPara(id);
+        using var cliente = fabrica.ConPermisos();
+
+        var publicacion = await cliente.PostAsJsonAsync("/v1/eventos", new
+        {
+            id,
+            tipo,
+            carga = new { marcador = Marcador },
+        });
+        Assert.Equal(HttpStatusCode.Created, publicacion.StatusCode);
+
+        var primerReclamo = await cliente.PostAsync($"/v1/eventos/siguiente?tipo={tipo}", content: null);
+        Assert.Equal(HttpStatusCode.OK, primerReclamo.StatusCode);
+
+        await using (var db = postgres.Contexto())
+        {
+            var filas = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE cola.evento
+                SET lease_hasta = {DateTimeOffset.UtcNow.AddSeconds(-1)}
+                WHERE id = {id}
+                """);
+            Assert.Equal(1, filas);
+        }
+
+        var antes = LeerContadores();
+        var segundoReclamo = await cliente.PostAsync($"/v1/eventos/siguiente?tipo={tipo}", content: null);
+        Assert.Equal(HttpStatusCode.OK, segundoReclamo.StatusCode);
+        var despues = LeerContadores();
+
+        var cuerpo = await segundoReclamo.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(id, cuerpo.GetProperty("id").GetString());
+        Assert.Equal(2, cuerpo.GetProperty("intentos").GetInt32());
+        Assert.Equal(
+            1,
+            despues.GetValueOrDefault("eventos.reclamados") - antes.GetValueOrDefault("eventos.reclamados"));
+        Assert.Equal(
+            1,
+            despues.GetValueOrDefault("eventos.leases.vencidos") - antes.GetValueOrDefault("eventos.leases.vencidos"));
+        Assert.Equal(
+            0,
+            despues.GetValueOrDefault("eventos.muertos") - antes.GetValueOrDefault("eventos.muertos"));
     }
 
     [Fact]
@@ -122,6 +173,9 @@ public sealed class ObservabilidadTests : IAsyncLifetime
         Assert.Equal(
             1,
             despues.GetValueOrDefault("eventos.muertos") - antes.GetValueOrDefault("eventos.muertos"));
+        Assert.Equal(
+            1,
+            despues.GetValueOrDefault("eventos.leases.vencidos") - antes.GetValueOrDefault("eventos.leases.vencidos"));
         Assert.Contains(
             registros.Mensajes,
             mensaje => mensaje.Contains(id, StringComparison.Ordinal)
