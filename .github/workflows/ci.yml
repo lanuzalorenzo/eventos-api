@@ -29,10 +29,10 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Comprobar la versión de plataforma
-        uses: lanuzalorenzo/core/actions/check-platform@v1.8
+        uses: lanuzalorenzo/core/actions/check-platform@v1.9
 
       - name: Compilar, verificar formato y probar
-        uses: lanuzalorenzo/core/actions/dotnet@v1.8
+        uses: lanuzalorenzo/core/actions/dotnet@v1.9
         with:
           solution: EventosApi.slnx
           dotnet-version: '10.0.x'
@@ -47,7 +47,7 @@ jobs:
           fetch-depth: 0
 
       - name: Escanear secretos con Gitleaks
-        uses: lanuzalorenzo/core/actions/gitleaks@v1.8
+        uses: lanuzalorenzo/core/actions/gitleaks@v1.9
 
   sast:
     name: Análisis estático (CodeQL)
@@ -69,7 +69,7 @@ jobs:
       # condición mantiene el mismo workflow válido mientras sea privado.
       - name: Analizar con CodeQL
         continue-on-error: ${{ github.event.repository.visibility != 'public' }}
-        uses: lanuzalorenzo/core/actions/sast@v1.8
+        uses: lanuzalorenzo/core/actions/sast@v1.9
         with:
           languages: csharp
           dotnet-version: '10.0.x'
@@ -99,7 +99,7 @@ jobs:
           dotnet build EventosApi.slnx -c Release --no-restore
 
       - name: Escanear dependencias con Trivy
-        uses: lanuzalorenzo/core/actions/scan@v1.8
+        uses: lanuzalorenzo/core/actions/scan@v1.9
         with:
           scan-type: fs
           scan-ref: .
@@ -122,7 +122,7 @@ jobs:
 
       - name: Construir la imagen
         id: image
-        uses: lanuzalorenzo/core/actions/container-publish@v1.8
+        uses: lanuzalorenzo/core/actions/container-publish@v1.9
         with:
           image: eventos-api
           push: false
@@ -139,7 +139,7 @@ jobs:
           test "${container_uid}" != "0"
 
       - name: Escanear la imagen con Trivy
-        uses: lanuzalorenzo/core/actions/scan@v1.8
+        uses: lanuzalorenzo/core/actions/scan@v1.9
         with:
           scan-type: image
           image-ref: ${{ steps.image.outputs.tag }}
@@ -155,7 +155,7 @@ jobs:
           test "${emisor_uid}" != "0"
 
       - name: Escanear la imagen del emisor con Trivy
-        uses: lanuzalorenzo/core/actions/scan@v1.8
+        uses: lanuzalorenzo/core/actions/scan@v1.9
         with:
           scan-type: image
           image-ref: emisor-local:ci
@@ -173,7 +173,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Revisar enlaces relativos
-        uses: lanuzalorenzo/core/actions/check-links@v1.8
+        uses: lanuzalorenzo/core/actions/check-links@v1.9
         with:
           root: .
 
