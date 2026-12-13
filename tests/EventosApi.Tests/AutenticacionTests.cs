@@ -20,6 +20,7 @@ public sealed class AutenticacionTests(ApiFactory fabrica) : IClassFixture<ApiFa
         { "GET", $"/v1/eventos/{Id}", "eventos.leer" },
         { "POST", $"/v1/eventos/{Id}/ack", "eventos.consumir" },
         { "POST", $"/v1/eventos/{Id}/nack", "eventos.consumir" },
+        { "POST", $"/v1/eventos/{Id}/descartar", "eventos.consumir" },
     };
 
     [Theory]
@@ -127,6 +128,7 @@ public sealed class AutenticacionTests(ApiFactory fabrica) : IClassFixture<ApiFa
                 new { hash = "0123456789abcdef", intentos = 1 },
             var r when r.EndsWith("/nack", StringComparison.Ordinal) =>
                 new { motivo = "prueba", intentos = 1 },
+            var r when r.EndsWith("/descartar", StringComparison.Ordinal) => null,
             var r when r.Contains("/siguiente", StringComparison.Ordinal) => null,
             _ => new { id = Id, tipo = "cierre.sesion", carga = new { } },
         };

@@ -14,6 +14,7 @@ public static class EventosEndpoints
         rutas.MapGet("/v1/eventos/{id}", ConsultarAsync).RequirePermission("eventos.leer");
         rutas.MapPost("/v1/eventos/{id}/ack", AcusarAsync).RequirePermission("eventos.consumir");
         rutas.MapPost("/v1/eventos/{id}/nack", RechazarAsync).RequirePermission("eventos.consumir");
+        rutas.MapPost("/v1/eventos/{id}/descartar", DescartarAsync).RequirePermission("eventos.consumir");
         return rutas;
     }
 
@@ -141,6 +142,29 @@ public static class EventosEndpoints
             return evento is null
                 ? Problemas.NoEncontrado(id)
                 : Results.Ok(EventoRespuesta.Desde(evento));
+        }
+        catch (ArgumentException excepcion)
+        {
+            return Problemas.Invalida(excepcion.Message);
+        }
+        catch (TransicionInvalidaException excepcion)
+        {
+            return Problemas.Conflicto(excepcion.Message);
+        }
+    }
+
+    private static async Task<IResult> DescartarAsync(
+        string id,
+        ServicioEventos servicio,
+        CancellationToken cancelacion)
+    {
+        try
+        {
+            var evento = await servicio.DescartarAsync(id, cancelacion);
+
+            return evento is null
+                ? Problemas.NoEncontrado(id)
+                : Results.NoContent();
         }
         catch (ArgumentException excepcion)
         {

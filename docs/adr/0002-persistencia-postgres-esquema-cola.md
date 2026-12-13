@@ -16,7 +16,7 @@ La base tiene que poder levantarse con el resto del servicio en local, aceptar `
 1. **PostgreSQL 18 con EF Core 10 y Npgsql.** Es la base que fija la estrategia del frente y la que soporta el bloqueo y la concurrencia que pedirán los siguientes ítems. La versión de la imagen va fijada en `compose.yaml`.
 2. **Un esquema propio, `cola`, y una sola tabla, `evento`.** El servicio no comparte esquema con el dominio del consumidor, que llegará con sus propias tablas y su propio rol.
 3. **Las reglas del contrato como restricciones de la tabla**, no solo en el dominio:
-   - `estado in ('pendiente', 'reclamado', 'aplicado', 'fallido', 'muerto')`, en minúsculas como el contrato; el conversor traduce desde el enum.
+   - `estado in ('pendiente', 'reclamado', 'aplicado', 'fallido', 'muerto', 'descartado')`, en minúsculas como el contrato; el conversor traduce desde el enum.
    - `intentos between 0 and 5`.
    - `id ~ '^evt_[0-9A-HJKMNP-TV-Z]{26}$'`.
    - `(estado = 'reclamado') = (lease_hasta is not null)`.

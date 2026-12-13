@@ -21,6 +21,9 @@ public sealed class CierreDelCicloTests : IAsyncLifetime
     private const string IdListadoReclamado = "evt_01ARZ3NDEKTSV4RRFFQ69G5FC6";
     private const string IdInexistente = "evt_01ARZ3NDEKTSV4RRFFQ69G5FZZ";
     private const string IdLeaseAck = "evt_01ARZ3NDEKTSV4RRFFQ69G5FC7";
+    private const string IdDescartado = "evt_01ARZ3NDEKTSV4RRFFQ69G5FE0";
+    private const string IdNoDescartable = "evt_01ARZ3NDEKTSV4RRFFQ69G5FE1";
+    private const string IdDescartarInexistente = "evt_01ARZ3NDEKTSV4RRFFQ69G5FE2";
 
     private readonly PostgresFixture postgres;
     private readonly ApiFactoryConBase fabrica;
@@ -319,6 +322,88 @@ public sealed class CierreDelCicloTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Descartar_un_evento_muerto_lo_deja_terminal_y_consultable()
+    {
+        using var cliente = NuevoCliente();
+        const string tipo = "prueba.descartar";
+
+        Assert.Equal(HttpStatusCode.Created,
+            (await PublicarAsync(cliente, IdDescartado, tipo, 1)).StatusCode);
+
+        await MarcarMuertoAsync(IdDescartado);
+
+        var descarte = await cliente.PostAsync($"/v1/eventos/{IdDescartado}/descartar", content: null);
+        Assert.Equal(HttpStatusCode.NoContent, descarte.StatusCode);
+
+        // Idempotente: repetir el descarte no cambia ni borra nada.
+        var segundoDescarte = await cliente.PostAsync($"/v1/eventos/{IdDescartado}/descartar", content: null);
+        Assert.Equal(HttpStatusCode.NoContent, segundoDescarte.StatusCode);
+
+        var consulta = await cliente.GetAsync($"/v1/eventos/{IdDescartado}");
+        Assert.Equal(HttpStatusCode.OK, consulta.StatusCode);
+        var descartado = await consulta.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("descartado", descartado.GetProperty("estado").GetString());
+        Assert.Equal(5, descartado.GetProperty("intentos").GetInt32());
+        Assert.Equal("cinco nacks", descartado.GetProperty("resultado").GetProperty("motivo").GetString());
+        Assert.Equal(JsonValueKind.Null, descartado.GetProperty("lease_hasta").ValueKind);
+
+        var lista = await cliente.GetFromJsonAsync<JsonElement>("/v1/eventos?estado=descartado&limite=200");
+        Assert.Contains(
+            lista.GetProperty("eventos").EnumerateArray(),
+            evento => evento.GetProperty("id").GetString() == IdDescartado);
+
+        // Republicar un descartado no lo resucita: el descarte es definitivo.
+        var republicacion = await PublicarAsync(cliente, IdDescartado, tipo, 2);
+        Assert.Equal(HttpStatusCode.Conflict, republicacion.StatusCode);
+
+        await using var db = postgres.Contexto();
+        Assert.Equal(1, await db.Eventos.CountAsync(evento => evento.Id == IdDescartado));
+    }
+
+    [Fact]
+    public async Task Descartar_un_evento_que_no_esta_muerto_responde_conflicto()
+    {
+        using var cliente = NuevoCliente();
+        const string tipo = "prueba.descartar.conflicto";
+
+        Assert.Equal(HttpStatusCode.Created,
+            (await PublicarAsync(cliente, IdNoDescartable, tipo, 1)).StatusCode);
+
+        var pendiente = await cliente.PostAsync($"/v1/eventos/{IdNoDescartable}/descartar", content: null);
+        Assert.Equal(HttpStatusCode.Conflict, pendiente.StatusCode);
+        var problema = await pendiente.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(409, problema.GetProperty("status").GetInt32());
+        Assert.Equal("El estado no admite la operación", problema.GetProperty("title").GetString());
+
+        await ReclamarAsync(cliente, tipo);
+        var reclamado = await cliente.PostAsync($"/v1/eventos/{IdNoDescartable}/descartar", content: null);
+        Assert.Equal(HttpStatusCode.Conflict, reclamado.StatusCode);
+
+        var consulta = await cliente.GetFromJsonAsync<JsonElement>($"/v1/eventos/{IdNoDescartable}");
+        Assert.Equal("reclamado", consulta.GetProperty("estado").GetString());
+    }
+
+    [Fact]
+    public async Task Descartar_un_evento_inexistente_responde_no_encontrado()
+    {
+        using var cliente = NuevoCliente();
+
+        var descarte = await cliente.PostAsync(
+            $"/v1/eventos/{IdDescartarInexistente}/descartar",
+            content: null);
+
+        Assert.Equal(HttpStatusCode.NotFound, descarte.StatusCode);
+        var problema = await descarte.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(404, problema.GetProperty("status").GetInt32());
+        Assert.Equal("Evento no encontrado", problema.GetProperty("title").GetString());
+
+        var malFormado = await cliente.PostAsync(
+            "/v1/eventos/no-es-un-id/descartar",
+            content: null);
+        Assert.Equal(HttpStatusCode.BadRequest, malFormado.StatusCode);
+    }
+
+    [Fact]
     public async Task El_listado_no_repite_ni_pierde_los_eventos_que_ya_existian_mientras_se_publica()
     {
         using var cliente = NuevoCliente();
@@ -436,6 +521,22 @@ public sealed class CierreDelCicloTests : IAsyncLifetime
         var filas = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE cola.evento
             SET disponible_en = {DateTimeOffset.UtcNow.AddSeconds(-1)}
+            WHERE id = {id}
+            """);
+
+        Assert.Equal(1, filas);
+    }
+
+    private async Task MarcarMuertoAsync(string id)
+    {
+        await using var db = postgres.Contexto();
+        var filas = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE cola.evento
+            SET estado = 'muerto',
+                intentos = 5,
+                lease_hasta = NULL,
+                disponible_en = NULL,
+                resultado = jsonb_build_object('motivo', 'cinco nacks')
             WHERE id = {id}
             """);
 
