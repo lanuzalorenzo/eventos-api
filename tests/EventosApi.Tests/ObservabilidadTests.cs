@@ -88,6 +88,9 @@ public sealed class ObservabilidadTests : IAsyncLifetime
         Assert.Equal(
             0,
             despues.GetValueOrDefault("eventos.leases.vencidos") - antes.GetValueOrDefault("eventos.leases.vencidos"));
+        Assert.Equal(
+            0,
+            despues.GetValueOrDefault("eventos.descartados") - antes.GetValueOrDefault("eventos.descartados"));
     }
 
     [Fact]
@@ -180,6 +183,67 @@ public sealed class ObservabilidadTests : IAsyncLifetime
             registros.Mensajes,
             mensaje => mensaje.Contains(id, StringComparison.Ordinal)
                 && mensaje.Contains("apartado en muerto", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task El_descarte_cuenta_deja_traza_y_log_sin_carga()
+    {
+        var id = NuevoId();
+        var tipo = TipoPara(id);
+        using var cliente = fabrica.ConPermisos();
+
+        var publicacion = await cliente.PostAsJsonAsync("/v1/eventos", new
+        {
+            id,
+            tipo,
+            carga = new { marcador = Marcador },
+        });
+        Assert.Equal(HttpStatusCode.Created, publicacion.StatusCode);
+
+        await using (var db = postgres.Contexto())
+        {
+            var filas = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE cola.evento
+                SET estado = 'muerto',
+                    intentos = 5,
+                    lease_hasta = NULL,
+                    disponible_en = NULL,
+                    resultado = jsonb_build_object('motivo', 'cinco nacks')
+                WHERE id = {id}
+                """);
+            Assert.Equal(1, filas);
+        }
+
+        var antes = LeerContadores();
+        var descarte = await cliente.PostAsync($"/v1/eventos/{id}/descartar", content: null);
+        Assert.Equal(HttpStatusCode.NoContent, descarte.StatusCode);
+        var despues = LeerContadores();
+
+        Assert.Equal(
+            1,
+            despues.GetValueOrDefault("eventos.descartados") - antes.GetValueOrDefault("eventos.descartados"));
+
+        // La repetición idempotente no vuelve a contar el descarte.
+        var segundoDescarte = await cliente.PostAsync($"/v1/eventos/{id}/descartar", content: null);
+        Assert.Equal(HttpStatusCode.NoContent, segundoDescarte.StatusCode);
+        var trasRepetir = LeerContadores();
+        Assert.Equal(
+            0,
+            trasRepetir.GetValueOrDefault("eventos.descartados")
+                - despues.GetValueOrDefault("eventos.descartados"));
+
+        Assert.Contains(
+            EscuchaTelemetria.Actividades,
+            actividad => actividad.Nombre == "eventos.descartar"
+                && actividad.Etiquetas.TryGetValue("evento.id", out var valor)
+                && valor == id);
+        Assert.Contains(
+            registros.Mensajes,
+            mensaje => mensaje.Contains(id, StringComparison.Ordinal)
+                && mensaje.Contains("descartado", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(
+            registros.Mensajes,
+            mensaje => mensaje.Contains(Marcador, StringComparison.Ordinal));
     }
 
     [Fact]

@@ -289,6 +289,42 @@ public sealed class ServicioEventos(
         return evento;
     }
 
+    /// <summary>
+    /// Aparta definitivamente un evento muerto. Descartar un evento que ya está
+    /// descartado es idempotente y no vuelve a contar. Devuelve nulo si el
+    /// evento no existe; cualquier otro estado lanza la transición.
+    /// </summary>
+    public async Task<Evento?> DescartarAsync(string id, CancellationToken cancelacion)
+    {
+        ValidarId(id);
+
+        using var actividad = Telemetria.Actividades.StartActivity("eventos.descartar");
+        actividad?.SetTag("evento.id", id);
+
+        var descartado = false;
+        var evento = await cola.EnTransaccionAsync(async (transaccion, ct) =>
+        {
+            var evento = await transaccion.BuscarConBloqueoAsync(id, ct);
+            if (evento is null || evento.Estado == EstadoEvento.Descartado)
+            {
+                return evento;
+            }
+
+            evento.Descartar();
+            await transaccion.GuardarAsync(ct);
+            descartado = true;
+            return evento;
+        }, cancelacion);
+
+        if (evento is not null && descartado)
+        {
+            Telemetria.Descartados.Add(1);
+            registro.LogInformation("Evento {EventoId} descartado", evento.Id);
+        }
+
+        return evento;
+    }
+
     private static EstadoEvento? EstadoPedido(string? estado)
     {
         if (string.IsNullOrWhiteSpace(estado))
@@ -302,7 +338,7 @@ public sealed class ServicioEventos(
 
         return nombre is null
             ? throw new ArgumentException(
-                "El estado debe ser pendiente, reclamado, aplicado, fallido o muerto.",
+                "El estado debe ser pendiente, reclamado, aplicado, fallido, muerto o descartado.",
                 nameof(estado))
             : Enum.Parse<EstadoEvento>(nombre);
     }

@@ -23,14 +23,14 @@ Todo tipo de trabajo viaja en el mismo sobre. La carga es opaca para el servicio
 | `tipo` | texto | `cierre.sesion` en v1; minúsculas separadas por puntos, hasta 100 caracteres |
 | `carga` | objeto JSON | Opaca; máximo 64 KiB |
 | `publicado_en` | instante UTC | Lo pone el servicio en la primera publicación |
-| `estado` | `pendiente`, `reclamado`, `aplicado`, `fallido`, `muerto` | Solo por las transiciones de abajo |
+| `estado` | `pendiente`, `reclamado`, `aplicado`, `fallido`, `muerto`, `descartado` | Solo por las transiciones de abajo |
 | `intentos` | entero 0–5 | Sube en cada entrega |
 | `lease_hasta` | instante o nulo | 300 s desde el reclamo; al vencer, el evento vuelve a `pendiente` |
 | `resultado` | objeto o nulo | En ack, `{ "hash": "<commit>" }`; en nack o muerto, `{ "motivo": "<texto>" }` |
 
-**Publicar dos veces.** Si el identificador no existe, el evento nace en `pendiente`. Si existe, está `pendiente` o `fallido` y no perdió ninguna entrega, se reemplazan `tipo` y `carga` y se conservan `publicado_en`, `intentos`, la espera y el resultado. Si está `reclamado`, `aplicado` o `muerto`, o si una entrega venció sin ack ni nack, la publicación se rechaza con `409`: cambiar la carga de un evento entregado o ya aplicado rompería el hash que prueba el cierre, cambiar la de uno muerto lo resucitaría, y un evento que perdió el lease pudo dejar un consumidor vivo con la carga anterior. La actualización no es un control de propiedad; los portadores de `eventos.publicar` son procesos propios y el identificador es un ULID, no un secreto.
+**Publicar dos veces.** Si el identificador no existe, el evento nace en `pendiente`. Si existe, está `pendiente` o `fallido` y no perdió ninguna entrega, se reemplazan `tipo` y `carga` y se conservan `publicado_en`, `intentos`, la espera y el resultado. Si está `reclamado`, `aplicado`, `muerto` o `descartado`, o si una entrega venció sin ack ni nack, la publicación se rechaza con `409`: cambiar la carga de un evento entregado o ya aplicado rompería el hash que prueba el cierre, cambiar la de uno muerto lo resucitaría, y un evento que perdió el lease pudo dejar un consumidor vivo con la carga anterior. La actualización no es un control de propiedad; los portadores de `eventos.publicar` son procesos propios y el identificador es un ULID, no un secreto.
 
-El sobre se versiona en `contracts/evento.v1.schema.json` (JSON Schema 2020-12) y la superficie HTTP en `contracts/eventos.v1.openapi.json` (OpenAPI 3.1). La versión va en la ruta, `/v1`: una v2 puede convivir con la v1 en el mismo host. Las pruebas comprueban que los cinco estados del dominio y los dos contratos dicen lo mismo, que las seis rutas y sus siete operaciones siguen declaradas con su permiso y que el patrón de `tipo` no se ha separado entre esquema y OpenAPI.
+El sobre se versiona en `contracts/evento.v1.schema.json` (JSON Schema 2020-12) y la superficie HTTP en `contracts/eventos.v1.openapi.json` (OpenAPI 3.1). La versión va en la ruta, `/v1`: una v2 puede convivir con la v1 en el mismo host. Las pruebas comprueban que los seis estados del dominio y los dos contratos dicen lo mismo, que las siete rutas y sus ocho operaciones siguen declaradas con su permiso y que el patrón de `tipo` no se ha separado entre esquema y OpenAPI.
 
 ### 2.2. Estados y transiciones
 
@@ -45,8 +45,11 @@ Transiciones válidas:
 | `fallido` | `pendiente` | Se cumple la espera y quedan entregas |
 | `fallido` | `muerto` | Se cumple la espera y ya se hicieron las cinco entregas |
 | `pendiente` | `muerto` | Un sexto reclamo encuentra un evento que ya agotó las cinco entregas |
+| `muerto` | `descartado` | El consumidor aparta definitivamente un evento que ya no se va a entregar (ADR-0007) |
 
-Prohibidas: cualquier otra, en particular todo lo que salga de `aplicado` o de `muerto`.
+Prohibidas: cualquier otra, en particular todo lo que salga de `aplicado` o de
+`descartado`. `muerto` solo admite `descartado`, y `descartado` es terminal
+([ADR-0007](0007-estado-descartado-para-eventos-muertos.md)).
 
 ### 2.3. Cinco entregas y muertos
 
@@ -66,7 +69,7 @@ Por la misma razón, la carga se congela en cuanto una entrega se abandona: el a
 
 ### 2.6. Autómata puro
 
-Las reglas viven en `Evento`, sin EF Core, sin HTTP y sin reloj propio: cada operación recibe el instante. Una transición no permitida lanza `TransicionInvalidaException`; el host la traducirá a `409` con problem details. Que el dominio no dependa de nada permite probar las transiciones sin base, que es justo lo que exige este contrato. El host mapea la entidad a un DTO: la espera interna `DisponibleEn` no se serializa.
+Las reglas viven en `Evento`, sin EF Core, sin HTTP y sin reloj propio: las operaciones que dependen del tiempo reciben el instante. Una transición no permitida lanza `TransicionInvalidaException`; el host la traducirá a `409` con problem details. Que el dominio no dependa de nada permite probar las transiciones sin base, que es justo lo que exige este contrato. El host mapea la entidad a un DTO: la espera interna `DisponibleEn` no se serializa.
 
 ## 3. Alternativas descartadas
 
@@ -80,7 +83,7 @@ Las reglas viven en `Evento`, sin EF Core, sin HTTP y sin reloj propio: cada ope
 
 ## 4. Consecuencias
 
-- La tabla `evento` de la fase de persistencia usa `estado` con `check` sobre los cinco valores e `intentos` con `check (intentos between 0 and 5)`; el dominio ya no deja pasar otro valor.
+- La tabla `evento` de la fase de persistencia usa `estado` con `check` sobre los seis valores e `intentos` con `check (intentos between 0 and 5)`; el dominio ya no deja pasar otro valor.
 - `EntregaAbandonada` también se persiste (`entrega_abandonada`, por defecto `false`). Sin esa columna, al recargar el evento se perdería el congelado de la carga y volvería el caso que cierra §2.5.
 - La entrega es al menos una vez. El consumidor debe ser idempotente, el hash del commit es la prueba de aplicación y el ack o el nack exigen la entrega vigente.
 - La autenticación y los permisos `eventos.publicar`, `eventos.consumir` y `eventos.leer` forman parte del contrato y se implementan en la fase de acceso; desde la fase de acceso el host los exige, con `/health` como única ruta anónima fuera de Development. Cada operación declara su permiso con `x-permiso`.

@@ -33,7 +33,7 @@ public sealed class EventoConfiguration : IEntityTypeConfiguration<Evento>
             tabla.HasCheckConstraint("ck_evento_id", "id ~ '^evt_[0-9A-HJKMNP-TV-Z]{26}$'");
             tabla.HasCheckConstraint(
                 "ck_evento_estado",
-                "estado in ('pendiente', 'reclamado', 'aplicado', 'fallido', 'muerto')");
+                "estado in ('pendiente', 'reclamado', 'aplicado', 'fallido', 'muerto', 'descartado')");
             tabla.HasCheckConstraint("ck_evento_intentos", "intentos between 0 and 5");
             tabla.HasCheckConstraint(
                 "ck_evento_lease",
