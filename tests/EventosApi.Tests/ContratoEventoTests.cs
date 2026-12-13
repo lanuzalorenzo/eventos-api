@@ -248,24 +248,74 @@ public sealed class ContratoEventoTests
     }
 
     [Fact]
-    public void Muerto_no_admite_mas_transiciones()
+    public void Muerto_solo_admite_descartar()
     {
-        var evento = Nuevo();
-        var momento = Ahora;
-
-        for (var entrega = 1; entrega <= Evento.MaximoEntregas; entrega++)
-        {
-            evento.Reclamar(momento);
-            evento.Nack("fallo", entrega, momento + TimeSpan.FromMinutes(1));
-            momento = evento.DisponibleEn!.Value;
-            evento.Disponer(momento);
-        }
+        var evento = Muerto();
+        var momento = Ahora.AddDays(1);
 
         Assert.Throws<TransicionInvalidaException>(() => evento.Reclamar(momento));
         Assert.Throws<TransicionInvalidaException>(() => evento.Ack("hash", 5, momento));
         Assert.Throws<TransicionInvalidaException>(() => evento.Nack("motivo", 5, momento));
         Assert.Throws<TransicionInvalidaException>(() => evento.VencerLease(momento));
         Assert.Throws<TransicionInvalidaException>(() => evento.Disponer(momento));
+
+        evento.Descartar();
+
+        Assert.Equal(EstadoEvento.Descartado, evento.Estado);
+    }
+
+    [Fact]
+    public void Descartar_pasa_muerto_a_descartado_y_conserva_el_motivo()
+    {
+        var evento = Muerto();
+        var resultado = evento.Resultado;
+
+        evento.Descartar();
+
+        Assert.Equal(EstadoEvento.Descartado, evento.Estado);
+        Assert.Null(evento.LeaseHasta);
+        Assert.Null(evento.DisponibleEn);
+        Assert.Equal(resultado, evento.Resultado);
+        Assert.Equal("fallo", evento.Resultado?.Motivo);
+    }
+
+    [Fact]
+    public void Descartar_desde_un_estado_que_no_es_muerto_es_prohibido()
+    {
+        var pendiente = Nuevo();
+
+        var reclamado = Nuevo();
+        reclamado.Reclamar(Ahora);
+
+        var aplicado = Nuevo();
+        aplicado.Reclamar(Ahora);
+        aplicado.Ack("hash", 1, Ahora + TimeSpan.FromMinutes(1));
+
+        var fallido = Nuevo();
+        fallido.Reclamar(Ahora);
+        fallido.Nack("motivo", 1, Ahora + TimeSpan.FromMinutes(1));
+
+        foreach (var evento in new[] { pendiente, reclamado, aplicado, fallido })
+        {
+            Assert.Throws<TransicionInvalidaException>(() => evento.Descartar());
+            Assert.NotEqual(EstadoEvento.Descartado, evento.Estado);
+        }
+    }
+
+    [Fact]
+    public void Descartado_no_admite_mas_transiciones()
+    {
+        var evento = Muerto();
+        evento.Descartar();
+        using var carga = JsonDocument.Parse("{}");
+
+        Assert.Throws<TransicionInvalidaException>(() => evento.Reclamar(Ahora.AddDays(2)));
+        Assert.Throws<TransicionInvalidaException>(() => evento.Ack("hash", 5, Ahora.AddDays(2)));
+        Assert.Throws<TransicionInvalidaException>(() => evento.Nack("motivo", 5, Ahora.AddDays(2)));
+        Assert.Throws<TransicionInvalidaException>(() => evento.VencerLease(Ahora.AddDays(2)));
+        Assert.Throws<TransicionInvalidaException>(() => evento.Disponer(Ahora.AddDays(2)));
+        Assert.Throws<TransicionInvalidaException>(() => evento.Descartar());
+        Assert.Throws<TransicionInvalidaException>(() => evento.Actualizar(Tipo, carga.RootElement));
     }
 
     [Fact]
@@ -455,7 +505,7 @@ public sealed class ContratoEventoTests
         foreach (var ruta in new[]
                  {
                      "/v1/eventos", "/v1/eventos/siguiente", "/v1/eventos/{id}", "/v1/eventos/{id}/ack",
-                     "/v1/eventos/{id}/nack", "/health"
+                     "/v1/eventos/{id}/nack", "/v1/eventos/{id}/descartar", "/health"
                  })
         {
             Assert.True(rutas.TryGetProperty(ruta, out _), $"Falta la ruta {ruta}.");
@@ -468,7 +518,8 @@ public sealed class ContratoEventoTests
             ("/v1/eventos/siguiente", "post", "eventos.consumir"),
             ("/v1/eventos/{id}", "get", "eventos.leer"),
             ("/v1/eventos/{id}/ack", "post", "eventos.consumir"),
-            ("/v1/eventos/{id}/nack", "post", "eventos.consumir")
+            ("/v1/eventos/{id}/nack", "post", "eventos.consumir"),
+            ("/v1/eventos/{id}/descartar", "post", "eventos.consumir")
         };
         foreach (var (ruta, metodo, permiso) in permisos)
         {
@@ -506,6 +557,22 @@ public sealed class ContratoEventoTests
     {
         using var carga = JsonDocument.Parse("""{"sesion":"ses_01"}""");
         return Evento.Nuevo(Id, Tipo, carga.RootElement, Ahora);
+    }
+
+    private static Evento Muerto()
+    {
+        var evento = Nuevo();
+        var momento = Ahora;
+
+        for (var entrega = 1; entrega <= Evento.MaximoEntregas; entrega++)
+        {
+            evento.Reclamar(momento);
+            evento.Nack("fallo", entrega, momento + TimeSpan.FromMinutes(1));
+            momento = evento.DisponibleEn!.Value;
+            evento.Disponer(momento);
+        }
+
+        return evento;
     }
 
     private static string RaizDelRepositorio()

@@ -20,6 +20,7 @@ public static class Telemetria
     public static readonly Counter<long> Aplicados = Medidor.CreateCounter<long>("eventos.aplicados");
     public static readonly Counter<long> Fallidos = Medidor.CreateCounter<long>("eventos.fallidos");
     public static readonly Counter<long> Muertos = Medidor.CreateCounter<long>("eventos.muertos");
+    public static readonly Counter<long> Descartados = Medidor.CreateCounter<long>("eventos.descartados");
 
     /// <summary>
     /// Leases caducados, se reentreguen o pasen a muerto. Es la señal de

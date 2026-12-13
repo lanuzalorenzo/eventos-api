@@ -7,7 +7,7 @@ Servicio de eventos del cierre en .NET 10. Guarda un sobre opaco que produce otr
 - La fuente es `contracts/eventos.v1.openapi.json` para HTTP y `contracts/evento.v1.schema.json` para el sobre; el dominio y las pruebas no pueden contradecirlos. Un cambio de contrato empieza en esos ficheros, con su ADR si es estructural, y baja después al código.
 - La versión va en la ruta (`/v1`). No cambies el significado de un campo de v1: una ruptura abre v2.
 - La carga es opaca y su esquema pertenece al consumidor. No metas en el servicio reglas del dominio del cierre ni de ningún otro productor.
-- Estados: `pendiente`, `reclamado`, `aplicado`, `fallido`, `muerto`; solo cambian por las transiciones del contrato. El lease dura 300 s, hay cinco entregas como máximo y el ack solo vale para la entrega vigente.
+- Estados: `pendiente`, `reclamado`, `aplicado`, `fallido`, `muerto` y `descartado`; solo cambian por las transiciones del contrato. `descartado` es terminal y solo se alcanza desde `muerto`. El lease dura 300 s, hay cinco entregas como máximo y el ack solo vale para la entrega vigente.
 - La idempotencia del alta y el bloqueo de fila del reclamo viven en PostgreSQL; el fencing por entrega, en el dominio. No los muevas a memoria ni los sustituyas por un cerrojo global.
 
 ## Arquitectura
@@ -31,7 +31,7 @@ Servicio de eventos del cierre en .NET 10. Guarda un sobre opaco que produce otr
 
 ## Observabilidad
 
-- `Telemetria` en `src/EventosApi.Application/Eventos` es la única fuente de `ActivitySource` y `Meter`: fuente `EventosApi`, una traza por operación y `evento.id` en las que operan sobre un evento, y contadores `eventos.publicados`, `eventos.reclamados`, `eventos.aplicados`, `eventos.fallidos`, `eventos.muertos` y `eventos.leases.vencidos`.
+- `Telemetria` en `src/EventosApi.Application/Eventos` es la única fuente de `ActivitySource` y `Meter`: fuente `EventosApi`, una traza por operación y `evento.id` en las que operan sobre un evento, y contadores `eventos.publicados`, `eventos.reclamados`, `eventos.aplicados`, `eventos.fallidos`, `eventos.muertos`, `eventos.descartados` y `eventos.leases.vencidos`.
 - Los logs de cambio de estado llevan el identificador y nunca la carga. `Microsoft.EntityFrameworkCore.Database.Command` queda en `Warning` para que el SQL no copie el `jsonb`; la prueba de redacción falla si la carga aparece en un log.
 - `/health` sigue comprobando la base y es anónima.
 
@@ -65,7 +65,7 @@ Los identificadores y el criterio son los de [`shared-dotnet/docs/linea-base.md`
 | Id | Estado | Evidencia |
 |---|---|---|
 | `auth` | Parcial | `AddHardenedJwtBearer` con emisor y audiencia obligatorios; `AutenticacionTests` cubre 401 sin token, con otro emisor, otra audiencia, otra clave y token vencido. Falta un registro real de Entra ID con los app roles: hoy el contrato se prueba con el emisor local. |
-| `permisos` | Parcial | `AddPermissionPolicies` con `ClaimTypes.Role` y `RequirePermission` en las seis rutas `/v1`; 403 en `AutenticacionTests`. Falta el app role real en Entra ID. |
+| `permisos` | Parcial | `AddPermissionPolicies` con `ClaimTypes.Role` y `RequirePermission` en las siete rutas `/v1`; 403 en `AutenticacionTests`. Falta el app role real en Entra ID. |
 | `cors` | Parcial | `AddDenyByDefaultCors` con orígenes explícitos y `UseCors("ApiCors")`; sin prueba propia en este repositorio (la cubre `LL.Security.Tests`). |
 | `cabeceras` | Parcial | `UseSecurityHeaders`; `HealthTests` comprueba `X-Content-Type-Options` y `X-Frame-Options`. Falta la salida fechada de `/health` sin cabecera `Server`; el comando manual está en §Verificación. |
 | `csp` | Pendiente | Sin `SecurityHeadersOptions.Csp` en el host; la API no sirve HTML, pero el control sigue pendiente. |
@@ -78,7 +78,7 @@ Los identificadores y el criterio son los de [`shared-dotnet/docs/linea-base.md`
 | `sca` | Validado | Job `sca` con Trivy sobre los manifiestos, bloqueante con el umbral por defecto de `core/actions/scan` (`CRITICAL,HIGH`); la subida de SARIF está activa. |
 | `contenedor` | Validado | Job `container-security`: construye la imagen, comprueba que el UID no es 0 y la escanea con Trivy. |
 | `dependabot` | Validado | `.github/dependabot.yml` para NuGet, Docker y GitHub Actions, y `dependabot-auto-merge.yml` para parche y menor. |
-| `enlaces` | Validado | Job `links` con `check-links@v1.8` (entrada `root`) sobre los 8 documentos; verde en el [run sobre `main` 45819366110](https://github.com/lanuzalorenzo/eventos-api/actions/runs/45819366110). |
+| `enlaces` | Validado | Job `links` con `check-links@v1.8` (entrada `root`) sobre los documentos; verde en el [run sobre `main` 45819366110](https://github.com/lanuzalorenzo/eventos-api/actions/runs/45819366110). |
 | `main` | Validado | Ruleset [`main`](https://github.com/lanuzalorenzo/eventos-api/rules/28163092) con pull request, siete checks, rama actualizada, historial lineal, squash y sin bypass; run de `workflow_dispatch` sobre `main` en verde ([45819366110](https://github.com/lanuzalorenzo/eventos-api/actions/runs/45819366110), 2026-11-26). |
 
 ## Commits

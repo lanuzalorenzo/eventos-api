@@ -34,7 +34,7 @@
         ],
         "operationId": "publicarEvento",
         "summary": "Publica un evento",
-        "description": "Idempotente por `id`. Si no existe, lo crea y responde 201. Si existe y está pendiente o fallido y no perdió ninguna entrega, reemplaza `tipo` y `carga`, conserva `publicado_en`, `intentos`, la espera y el resultado, y responde 200. Si está reclamado, aplicado o muerto, o si una entrega venció sin cerrarse, responde 409: cambiar la carga de un evento entregado o ya aplicado rompería la prueba del cierre, y una entrega abandonada puede seguir viva con la versión anterior.",
+        "description": "Idempotente por `id`. Si no existe, lo crea y responde 201. Si existe y está pendiente o fallido y no perdió ninguna entrega, reemplaza `tipo` y `carga`, conserva `publicado_en`, `intentos`, la espera y el resultado, y responde 200. Si está reclamado, aplicado, muerto o descartado, o si una entrega venció sin cerrarse, responde 409: cambiar la carga de un evento entregado o ya aplicado rompería la prueba del cierre, y una entrega abandonada puede seguir viva con la versión anterior.",
         "x-permiso": "eventos.publicar",
         "requestBody": {
           "required": true,
@@ -338,6 +338,42 @@
         }
       }
     },
+    "/v1/eventos/{id}/descartar": {
+      "post": {
+        "tags": [
+          "eventos"
+        ],
+        "operationId": "descartarEvento",
+        "summary": "Descarta definitivamente un evento muerto",
+        "description": "Solo desde `muerto`: pasa el evento a `descartado`, estado terminal, deja `lease_hasta` y la espera internos nulos y conserva el motivo de la muerte en `resultado`. Descartar un evento ya descartado responde 204 sin cambios. No borra la fila ni su historial.",
+        "x-permiso": "eventos.consumir",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdEvento"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Evento descartado, o ya estaba descartado"
+          },
+          "400": {
+            "$ref": "#/components/responses/SolicitudInvalida"
+          },
+          "401": {
+            "$ref": "#/components/responses/NoAutenticado"
+          },
+          "403": {
+            "$ref": "#/components/responses/SinPermiso"
+          },
+          "404": {
+            "$ref": "#/components/responses/NoEncontrado"
+          },
+          "409": {
+            "$ref": "#/components/responses/TransicionInvalida"
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -432,12 +468,14 @@
     "schemas": {
       "EstadoEvento": {
         "type": "string",
+        "description": "Estado del evento. `descartado` es terminal y solo se alcanza desde `muerto`.",
         "enum": [
           "pendiente",
           "reclamado",
           "aplicado",
           "fallido",
-          "muerto"
+          "muerto",
+          "descartado"
         ]
       },
       "PublicarEvento": {

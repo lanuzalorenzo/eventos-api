@@ -11,7 +11,8 @@ public enum EstadoEvento
     Reclamado,
     Aplicado,
     Fallido,
-    Muerto
+    Muerto,
+    Descartado
 }
 
 public enum ResultadoReclamo
@@ -199,6 +200,20 @@ public sealed partial class Evento
             "Todavía no toca reintentar: la espera no ha terminado.");
 
         Estado = Intentos >= MaximoEntregas ? EstadoEvento.Muerto : EstadoEvento.Pendiente;
+        DisponibleEn = null;
+    }
+
+    /// <summary>
+    /// Aparta definitivamente un evento que ya no se va a entregar. Solo se
+    /// descarta desde muerto; el motivo de la muerte se conserva porque explica
+    /// por qué se abandonó.
+    /// </summary>
+    public void Descartar()
+    {
+        Requiere(Estado == EstadoEvento.Muerto, $"No se descarta un evento en estado {Estado}.");
+
+        Estado = EstadoEvento.Descartado;
+        LeaseHasta = null;
         DisponibleEn = null;
     }
 

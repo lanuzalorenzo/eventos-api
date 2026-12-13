@@ -19,7 +19,7 @@
     "id": {
       "type": "string",
       "pattern": "^evt_[0-9A-HJKMNP-TV-Z]{26}$",
-      "description": "ULID con el prefijo evt_. Publicar dos veces el mismo identificador no lo duplica: actualiza solo si el evento está pendiente o fallido y no perdió una entrega; en el resto responde 409."
+      "description": "ULID con el prefijo evt_. Publicar dos veces el mismo identificador no lo duplica: actualiza solo si el evento está pendiente o fallido y no perdió una entrega; en el resto, incluido muerto o descartado, responde 409."
     },
     "tipo": {
       "type": "string",
@@ -44,9 +44,10 @@
         "reclamado",
         "aplicado",
         "fallido",
-        "muerto"
+        "muerto",
+        "descartado"
       ],
-      "description": "Solo cambia por las transiciones del contrato."
+      "description": "Solo cambia por las transiciones del contrato. `descartado` es terminal y solo se alcanza desde `muerto`; conserva el motivo de la muerte en `resultado`."
     },
     "intentos": {
       "type": "integer",
@@ -67,7 +68,7 @@
       ]
     },
     "resultado": {
-      "description": "En ack, el hash del commit; en nack o en muerto, el motivo, que sigue visible mientras el evento espera el reintento. Nulo hasta el primer resultado.",
+      "description": "En ack, el hash del commit; en nack, en muerto o en descartado, el motivo, que sigue visible mientras el evento espera el reintento y se conserva al descartarlo. Nulo hasta el primer resultado.",
       "oneOf": [
         {
           "type": "null"

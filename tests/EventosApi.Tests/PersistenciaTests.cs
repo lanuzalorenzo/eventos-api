@@ -22,6 +22,8 @@ public sealed class PersistenciaTests
         Assert.Equal("pendiente", convertidor.ConvertToProvider(EstadoEvento.Pendiente));
         Assert.Equal("reclamado", convertidor.ConvertToProvider(EstadoEvento.Reclamado));
         Assert.Equal(EstadoEvento.Muerto, convertidor.ConvertFromProvider("muerto"));
+        Assert.Equal("descartado", convertidor.ConvertToProvider(EstadoEvento.Descartado));
+        Assert.Equal(EstadoEvento.Descartado, convertidor.ConvertFromProvider("descartado"));
     }
 
     [Fact]

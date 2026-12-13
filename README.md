@@ -10,19 +10,20 @@ La carga es opaca: su esquema lo fija el consumidor. El servicio no interpreta e
 
 ## Contrato
 
-La fuente es [`contracts/eventos.v1.openapi.json`](contracts/eventos.v1.openapi.json) para la superficie HTTP y [`contracts/evento.v1.schema.json`](contracts/evento.v1.schema.json) para el sobre. La versión va en la ruta (`/v1`) para que una v2 pueda convivir. Las reglas y su motivo están en [`docs/adr/0001`](docs/adr/0001-contrato-del-evento.md).
+La fuente es [`contracts/eventos.v1.openapi.json`](contracts/eventos.v1.openapi.json) para la superficie HTTP y [`contracts/evento.v1.schema.json`](contracts/evento.v1.schema.json) para el sobre. La versión va en la ruta (`/v1`) para que una v2 pueda convivir. Las reglas y su motivo están en [`docs/adr/0001`](docs/adr/0001-contrato-del-evento.md); el estado terminal `descartado` está en [`docs/adr/0007`](docs/adr/0007-estado-descartado-para-eventos-muertos.md).
 
 | Método | Ruta | Qué hace | Permiso |
 |---|---|---|---|
-| `POST` | `/v1/eventos` | Publica un evento. Idempotente por `id`: crea con 201, reemplaza si sigue pendiente o fallido con 200, y responde 409 si está reclamado, aplicado o muerto, o si perdió una entrega sin cerrarla. | `eventos.publicar` |
+| `POST` | `/v1/eventos` | Publica un evento. Idempotente por `id`: crea con 201, reemplaza si sigue pendiente o fallido con 200, y responde 409 si está reclamado, aplicado, muerto o descartado, o si perdió una entrega sin cerrarla. | `eventos.publicar` |
 | `GET` | `/v1/eventos` | Lista por estado con paginación por cursor. | `eventos.leer` |
 | `POST` | `/v1/eventos/siguiente` | Reclama el evento disponible más antiguo del `tipo` pedido y abre un lease de 300 s. Sin trabajo, responde 204. | `eventos.consumir` |
 | `GET` | `/v1/eventos/{id}` | Consulta un evento por identificador. | `eventos.leer` |
 | `POST` | `/v1/eventos/{id}/ack` | Marca el evento como aplicado con el hash del commit y el número de entrega (`intentos`) de la entrega vigente. | `eventos.consumir` |
 | `POST` | `/v1/eventos/{id}/nack` | Marca la entrega como fallida con un motivo y el número de entrega (`intentos`), y programa el reintento. | `eventos.consumir` |
+| `POST` | `/v1/eventos/{id}/descartar` | Descarta definitivamente un evento en `muerto`: pasa a `descartado`, conserva el motivo y responde 204; repetirlo es idempotente. | `eventos.consumir` |
 | `GET` | `/health` | Comprueba proceso y base de datos; es anónimo. | — |
 
-El sobre lleva `id` (ULID con prefijo `evt_`), `tipo`, `carga` (hasta 64 KiB en UTF-8), `publicado_en`, `estado`, `intentos`, `lease_hasta` y `resultado`. Los estados son `pendiente`, `reclamado`, `aplicado`, `fallido` y `muerto`; solo cambian por las transiciones del contrato. Un evento admite cinco entregas: el quinto nack lo deja fallido; al cumplirse la espera, el siguiente reclamo lo pasa a muerto. La espera crece entre intentos, con un máximo de cinco minutos.
+El sobre lleva `id` (ULID con prefijo `evt_`), `tipo`, `carga` (hasta 64 KiB en UTF-8), `publicado_en`, `estado`, `intentos`, `lease_hasta` y `resultado`. Los estados son `pendiente`, `reclamado`, `aplicado`, `fallido`, `muerto` y `descartado`; solo cambian por las transiciones del contrato. `descartado` es terminal y solo se alcanza desde `muerto` con `POST /v1/eventos/{id}/descartar`; conserva el motivo de la muerte. Un evento admite cinco entregas: el quinto nack lo deja fallido; al cumplirse la espera, el siguiente reclamo lo pasa a muerto. La espera crece entre intentos, con un máximo de cinco minutos.
 
 Todas las rutas `/v1` exigen un token bearer con el permiso de la tabla; `/health` es anónima y, en Development, también lo es `/openapi`. El host valida emisor, audiencia, firma y vigencia con `LL.Security`; fuera de Testing no arranca sin emisor y audiencia válidos, y no hay opción para desactivar la autenticación. En Entra ID, cada permiso es un rol de aplicación (`roles`), que el host lee como `ClaimTypes.Role`; en las pruebas de contrato se usa el emisor local del paquete con el mismo claim.
 
@@ -81,7 +82,7 @@ Los paquetes `LL.Security` y `LL.Hosting` aportan JWT con emisor y audiencia obl
 
 ## Observabilidad
 
-La telemetría sale de una sola fuente, `EventosApi`: una traza por operación de la cola; las que operan sobre un evento llevan la etiqueta `evento.id`, y los contadores `eventos.publicados`, `eventos.reclamados`, `eventos.aplicados`, `eventos.fallidos`, `eventos.muertos` y `eventos.leases.vencidos` cuentan las transiciones y los leases caducados. Los logs de cambio de estado llevan el identificador y nunca la carga; el log de comandos de EF queda en `Warning` para que el `jsonb` no acabe en una línea. `/health` comprueba proceso y base.
+La telemetría sale de una sola fuente, `EventosApi`: una traza por operación de la cola; las que operan sobre un evento llevan la etiqueta `evento.id`, y los contadores `eventos.publicados`, `eventos.reclamados`, `eventos.aplicados`, `eventos.fallidos`, `eventos.muertos`, `eventos.descartados` y `eventos.leases.vencidos` cuentan las transiciones y los leases caducados. Los logs de cambio de estado llevan el identificador y nunca la carga; el log de comandos de EF queda en `Warning` para que el `jsonb` no acabe en una línea. `/health` comprueba proceso y base.
 
 ## Verificación
 
