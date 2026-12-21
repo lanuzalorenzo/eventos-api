@@ -62,8 +62,9 @@ updates:
       - "dependencies"
       - "security"
     # El mayor de .NET se cambia con la migración de plataforma, no aquí.
+    # Dependabot nombra la imagen sin el registro: dotnet/sdk y dotnet/aspnet.
     ignore:
-      - dependency-name: "mcr.microsoft.com/dotnet/*"
+      - dependency-name: "dotnet/*"
         update-types:
           - "version-update:semver-major"
     groups:
