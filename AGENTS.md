@@ -83,6 +83,6 @@ Los identificadores y el criterio son los de [`shared-dotnet/docs/linea-base.md`
 
 ## Commits
 
-Formato: `type(scope): imperative summary in English`. Scopes: `api`, `ci`, `tests`, `docs`, `repo`. Tipos: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
+Formato: `type(scope): imperative summary in English`. Scopes: `api`, `ci`, `tests`, `docs`, `deps`, `repo`. Tipos: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`. Asunto imperativo, conciso y en inglés. El título de la PR y el commit de squash siguen el mismo formato; Dependabot se normaliza a `chore(deps): bump ...`.
 
 Los cambios entran por rama y pull request: `main` exige PR y siete checks del pipeline, sin bypass.
