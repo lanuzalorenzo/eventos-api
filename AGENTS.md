@@ -1,19 +1,19 @@
 # Guía para agentes: EventosApi
 
-Servicio de eventos del cierre en .NET 10. Guarda un sobre opaco que produce otro proceso y lo entrega con lease; no conoce el dominio del consumidor. Este archivo cubre el contrato, la estructura, la seguridad y la verificación del repositorio.
+Servicio de eventos en .NET 10. Guarda un sobre opaco que produce otro proceso y lo entrega con lease; no conoce el dominio del consumidor. Este archivo cubre el contrato, la estructura, la seguridad y la verificación del repositorio.
 
 ## Contrato
 
 - La fuente es `contracts/eventos.v1.openapi.json` para HTTP y `contracts/evento.v1.schema.json` para el sobre; el dominio y las pruebas no pueden contradecirlos. Un cambio de contrato empieza en esos ficheros, con su ADR si es estructural, y baja después al código.
 - La versión va en la ruta (`/v1`). No cambies el significado de un campo de v1: una ruptura abre v2.
-- La carga es opaca y su esquema pertenece al consumidor. No metas en el servicio reglas del dominio del cierre ni de ningún otro productor.
+- La carga es opaca y su esquema pertenece al consumidor. No metas en el servicio reglas del dominio de ningún productor.
 - Estados: `pendiente`, `reclamado`, `aplicado`, `fallido`, `muerto` y `descartado`; solo cambian por las transiciones del contrato. `descartado` es terminal y solo se alcanza desde `muerto`. El lease dura 300 s, hay cinco entregas como máximo y el ack solo vale para la entrega vigente.
 - La idempotencia del alta y el bloqueo de fila del reclamo viven en PostgreSQL; el fencing por entrega, en el dominio. No los muevas a memoria ni los sustituyas por un cerrojo global.
 
 ## Arquitectura
 
 - Desacoplada: `Domain` sin dependencias, `Application` solo `Domain`, `Infrastructure` de ambas y el host compone todo. No debilites esa separación.
-- Toda decisión estructural se documenta como ADR en `docs/adr/`, con su motivo y sus alternativas.
+- Toda decisión estructural se documenta como ADR en `docs/adr/`, con su motivo y sus alternativas, y en el índice [`docs/adr/README.md`](docs/adr/README.md).
 - `Directory.Build.props` fija la configuración común de compilación y `Directory.Packages.props` la única versión de cada paquete; los `.csproj` no repiten `Nullable`, `ImplicitUsings` ni `Version`.
 
 ## Código
@@ -24,7 +24,7 @@ Se aplica la guía pública [Convenciones de código](https://github.com/lanuzal
 - **SOLID:** una responsabilidad por clase, dependencias por constructor, interfaces pequeñas del consumidor, composición frente a herencia, sin service locator ni estado estático mutable; las opciones se enlazan a tipos y se validan al arrancar.
 - **TDD y pruebas:** todo cambio de comportamiento empieza con una prueba que falla por la razón esperada; rojo-verde-refactor. Dominio y aplicación con dobles, sin red, reloj real ni esperas; infraestructura con PostgreSQL de prueba y fixtures sintéticos; contrato y arquitectura con pruebas propias. Un control nuevo entra con su prueba y no se debilita una prueba para que pase el código.
 - **Código limpio y errores:** nombres que dicen intención; funciones pequeñas, retorno temprano, sin código muerto ni comentado; comentar el porqué; sin abstracción especulativa ni duplicación de reglas o validaciones; el borde valida y devuelve `application/problem+json`; excepciones solo para invariantes rotas; no capturar `Exception` genérica ni tragar errores.
-- **Configuración centralizada:** `Directory.Build.props` fija la compilación común (`Nullable`, `ImplicitUsings`, `TreatWarningsAsErrors`, `AnalysisLevel` `latest-recommended`, `EnforceCodeStyleInBuild`, `NuGetAudit` con `NU1901`–`NU1904` como errores) y `Directory.Packages.props` la única versión de cada paquete. Los `.csproj` no repiten esas propiedades ni llevan `Version`; `.editorconfig` solo desactiva un analizador con motivo escrito.
+- **Configuración centralizada:** `Directory.Build.props` fija la compilación común (`Nullable`, `ImplicitUsings`, `TreatWarningsAsErrors`, `AnalysisLevel` `latest-recommended`, `EnforceCodeStyleInBuild`, `NuGetAudit` en modo `all` con `NU1901`–`NU1904` como errores) y `Directory.Packages.props` la única versión de cada paquete con `ManagePackageVersionsCentrally` y `CentralPackageTransitivePinningEnabled` en `true`. Los `.csproj` no repiten esas propiedades ni llevan `Version`; `.editorconfig` solo desactiva un analizador con motivo escrito.
 
 ## Seguridad
 
