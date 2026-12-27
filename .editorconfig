@@ -14,7 +14,7 @@ indent_size = 2
 indent_size = 4
 
 # Las migraciones las genera EF Core; no se editan a mano.
-[**/Migrations/**]
+[**/Migra*/**]
 charset = utf-8-bom
 dotnet_diagnostic.CA1861.severity = none
 

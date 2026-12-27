@@ -16,6 +16,16 @@ Servicio de eventos del cierre en .NET 10. Guarda un sobre opaco que produce otr
 - Toda decisión estructural se documenta como ADR en `docs/adr/`, con su motivo y sus alternativas.
 - `Directory.Build.props` fija la configuración común de compilación y `Directory.Packages.props` la única versión de cada paquete; los `.csproj` no repiten `Nullable`, `ImplicitUsings` ni `Version`.
 
+## Código
+
+Se aplica la guía pública [Convenciones de código](https://github.com/lanuzalorenzo/shared-dotnet/blob/main/docs/convenciones-de-codigo.md):
+
+- **DDD pragmático:** las invariantes del sobre y de sus transiciones viven en `Domain` (agregados sin `set` públicos y objetos de valor cuando hay regla), los casos de uso y puertos en `Application`, los adaptadores de PostgreSQL en `Infrastructure` y la composición en el host; sin MediatR, AutoMapper, CQRS genérico ni repositorio genérico sin ADR. Las pruebas de arquitectura bloquean las dependencias prohibidas entre capas.
+- **SOLID:** una responsabilidad por clase, dependencias por constructor, interfaces pequeñas del consumidor, composición frente a herencia, sin service locator ni estado estático mutable; las opciones se enlazan a tipos y se validan al arrancar.
+- **TDD y pruebas:** todo cambio de comportamiento empieza con una prueba que falla por la razón esperada; rojo-verde-refactor. Dominio y aplicación con dobles, sin red, reloj real ni esperas; infraestructura con PostgreSQL de prueba y fixtures sintéticos; contrato y arquitectura con pruebas propias. Un control nuevo entra con su prueba y no se debilita una prueba para que pase el código.
+- **Código limpio y errores:** nombres que dicen intención; funciones pequeñas, retorno temprano, sin código muerto ni comentado; comentar el porqué; sin abstracción especulativa ni duplicación de reglas o validaciones; el borde valida y devuelve `application/problem+json`; excepciones solo para invariantes rotas; no capturar `Exception` genérica ni tragar errores.
+- **Configuración centralizada:** `Directory.Build.props` fija la compilación común (`Nullable`, `ImplicitUsings`, `TreatWarningsAsErrors`, `AnalysisLevel` `latest-recommended`, `EnforceCodeStyleInBuild`, `NuGetAudit` con `NU1901`–`NU1904` como errores) y `Directory.Packages.props` la única versión de cada paquete. Los `.csproj` no repiten esas propiedades ni llevan `Version`; `.editorconfig` solo desactiva un analizador con motivo escrito.
+
 ## Seguridad
 
 - Security by Design y OWASP API Security Top 10.

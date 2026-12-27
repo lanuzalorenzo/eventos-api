@@ -11,9 +11,9 @@ public sealed class ColaDbContext(DbContextOptions<ColaDbContext> opciones) : Db
 {
     public DbSet<Evento> Eventos => Set<Evento>();
 
-    protected override void OnModelCreating(ModelBuilder modelo)
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelo.HasDefaultSchema("cola");
-        modelo.ApplyConfiguration(new EventoConfiguration());
+        modelBuilder.HasDefaultSchema("cola");
+        modelBuilder.ApplyConfiguration(new EventoConfiguration());
     }
 }

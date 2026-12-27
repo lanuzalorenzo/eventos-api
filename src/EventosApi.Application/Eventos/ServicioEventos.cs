@@ -23,7 +23,7 @@ public sealed record PaginaEventos(IReadOnlyList<Evento> Eventos, string? Siguie
 /// Casos de uso de la cola. El alta es idempotente por identificador y el
 /// reclamo entrega un solo evento por sesión, con lease.
 /// </summary>
-public sealed class ServicioEventos(
+public sealed partial class ServicioEventos(
     IColaEventos cola,
     TimeProvider reloj,
     ILogger<ServicioEventos> registro)
@@ -47,8 +47,8 @@ public sealed class ServicioEventos(
         actividad?.SetTag("evento.estado", resultado.Evento.Estado.ToString().ToLowerInvariant());
         actividad?.SetTag("evento.creado", resultado.Creado);
         Telemetria.Publicados.Add(1);
-        registro.LogInformation(
-            "Evento {EventoId} publicado en estado {Estado} ({Resultado})",
+        LogPublicado(
+            registro,
             resultado.Evento.Id,
             resultado.Evento.Estado,
             resultado.Creado ? "creado" : "actualizado");
@@ -129,7 +129,7 @@ public sealed class ServicioEventos(
         foreach (var apartado in apartados)
         {
             Telemetria.Muertos.Add(1);
-            registro.LogWarning("Evento {EventoId} apartado en muerto", apartado.Id);
+            LogApartadoEnMuerto(registro, apartado.Id);
         }
 
         if (evento is null)
@@ -141,10 +141,7 @@ public sealed class ServicioEventos(
         actividad?.SetTag("evento.id", evento.Id);
         actividad?.SetTag("evento.intentos", evento.Intentos);
         Telemetria.Reclamados.Add(1);
-        registro.LogInformation(
-            "Evento {EventoId} reclamado en la entrega {Intentos}",
-            evento.Id,
-            evento.Intentos);
+        LogReclamado(registro, evento.Id, evento.Intentos);
         return evento;
     }
 
@@ -231,7 +228,7 @@ public sealed class ServicioEventos(
         if (evento is not null)
         {
             Telemetria.Aplicados.Add(1);
-            registro.LogInformation("Evento {EventoId} aplicado", evento.Id);
+            LogAplicado(registro, evento.Id);
         }
 
         return evento;
@@ -283,7 +280,7 @@ public sealed class ServicioEventos(
         if (evento is not null)
         {
             Telemetria.Fallidos.Add(1);
-            registro.LogInformation("Evento {EventoId} fallido; reintento programado", evento.Id);
+            LogFallido(registro, evento.Id);
         }
 
         return evento;
@@ -319,7 +316,7 @@ public sealed class ServicioEventos(
         if (evento is not null && descartado)
         {
             Telemetria.Descartados.Add(1);
-            registro.LogInformation("Evento {EventoId} descartado", evento.Id);
+            LogDescartado(registro, evento.Id);
         }
 
         return evento;
@@ -389,4 +386,22 @@ public sealed class ServicioEventos(
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Evento {EventoId} publicado en estado {Estado} ({Resultado})")]
+    private static partial void LogPublicado(ILogger logger, string eventoId, EstadoEvento estado, string resultado);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Evento {EventoId} apartado en muerto")]
+    private static partial void LogApartadoEnMuerto(ILogger logger, string eventoId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Evento {EventoId} reclamado en la entrega {Intentos}")]
+    private static partial void LogReclamado(ILogger logger, string eventoId, int intentos);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Evento {EventoId} aplicado")]
+    private static partial void LogAplicado(ILogger logger, string eventoId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Evento {EventoId} fallido; reintento programado")]
+    private static partial void LogFallido(ILogger logger, string eventoId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Evento {EventoId} descartado")]
+    private static partial void LogDescartado(ILogger logger, string eventoId);
 }

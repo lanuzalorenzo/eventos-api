@@ -6,6 +6,7 @@ using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenIddict.Server.AspNetCore;
 using static OpenIddict.Abstractions.OpenIddictConstants;
+using EmisorLocal;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -137,38 +138,64 @@ static async Task SembrarAsync(
     }
 }
 
-public sealed class EmisorDbContext(DbContextOptions<EmisorDbContext> options) : DbContext(options);
-
-public partial class Program
+namespace EmisorLocal
 {
-}
+    public sealed class EmisorDbContext(DbContextOptions<EmisorDbContext> options) : DbContext(options);
 
-internal static class Certificados
-{
-    public static (X509Certificate2 Firma, X509Certificate2 Cifrado) Cargar(IConfiguration configuracion)
+    internal static class Certificados
     {
-        var ruta = configuracion["Emisor:Claves"] ?? "/app/keys";
-        var contrasena = configuracion["Emisor:ClaveContrasena"];
-        if (string.IsNullOrWhiteSpace(contrasena))
+        public static (X509Certificate2 Firma, X509Certificate2 Cifrado) Cargar(IConfiguration configuracion)
         {
-            throw new InvalidOperationException("Emisor:ClaveContrasena es obligatoria; se pasa por entorno.");
+            var ruta = configuracion["Emisor:Claves"] ?? "/app/keys";
+            var contrasena = configuracion["Emisor:ClaveContrasena"];
+            if (string.IsNullOrWhiteSpace(contrasena))
+            {
+                throw new InvalidOperationException("Emisor:ClaveContrasena es obligatoria; se pasa por entorno.");
+            }
+
+            Directory.CreateDirectory(ruta);
+
+            return (
+                CargarOCrear(Path.Combine(ruta, "firma.pfx"), "CN=emisor-local-firma", contrasena, X509KeyUsageFlags.DigitalSignature),
+                CargarOCrear(Path.Combine(ruta, "cifrado.pfx"), "CN=emisor-local-cifrado", contrasena, X509KeyUsageFlags.KeyEncipherment));
         }
 
-        Directory.CreateDirectory(ruta);
-
-        return (
-            CargarOCrear(Path.Combine(ruta, "firma.pfx"), "CN=emisor-local-firma", contrasena, X509KeyUsageFlags.DigitalSignature),
-            CargarOCrear(Path.Combine(ruta, "cifrado.pfx"), "CN=emisor-local-cifrado", contrasena, X509KeyUsageFlags.KeyEncipherment));
-    }
-
-    private static X509Certificate2 CargarOCrear(
-        string ruta,
-        string nombre,
-        string contrasena,
-        X509KeyUsageFlags uso)
-    {
-        if (File.Exists(ruta))
+        private static X509Certificate2 CargarOCrear(
+            string ruta,
+            string nombre,
+            string contrasena,
+            X509KeyUsageFlags uso)
         {
+            if (File.Exists(ruta))
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(ruta, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+
+                return X509CertificateLoader.LoadPkcs12FromFile(
+                    ruta,
+                    contrasena,
+                    X509KeyStorageFlags.EphemeralKeySet);
+            }
+
+            using var rsa = RSA.Create(2048);
+            var solicitud = new CertificateRequest(
+                nombre,
+                rsa,
+                HashAlgorithmName.SHA256,
+                RSASignaturePadding.Pkcs1);
+
+            solicitud.CertificateExtensions.Add(
+                new X509BasicConstraintsExtension(false, false, 0, false));
+            solicitud.CertificateExtensions.Add(new X509KeyUsageExtension(uso, false));
+
+            using var certificado = solicitud.CreateSelfSigned(
+                DateTimeOffset.UtcNow.AddDays(-1),
+                DateTimeOffset.UtcNow.AddYears(5));
+
+            File.WriteAllBytes(ruta, certificado.Export(X509ContentType.Pfx, contrasena));
+
             if (!OperatingSystem.IsWindows())
             {
                 File.SetUnixFileMode(ruta, UnixFileMode.UserRead | UnixFileMode.UserWrite);
@@ -179,32 +206,9 @@ internal static class Certificados
                 contrasena,
                 X509KeyStorageFlags.EphemeralKeySet);
         }
-
-        using var rsa = RSA.Create(2048);
-        var solicitud = new CertificateRequest(
-            nombre,
-            rsa,
-            HashAlgorithmName.SHA256,
-            RSASignaturePadding.Pkcs1);
-
-        solicitud.CertificateExtensions.Add(
-            new X509BasicConstraintsExtension(false, false, 0, false));
-        solicitud.CertificateExtensions.Add(new X509KeyUsageExtension(uso, false));
-
-        using var certificado = solicitud.CreateSelfSigned(
-            DateTimeOffset.UtcNow.AddDays(-1),
-            DateTimeOffset.UtcNow.AddYears(5));
-
-        File.WriteAllBytes(ruta, certificado.Export(X509ContentType.Pfx, contrasena));
-
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(ruta, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
-
-        return X509CertificateLoader.LoadPkcs12FromFile(
-            ruta,
-            contrasena,
-            X509KeyStorageFlags.EphemeralKeySet);
     }
+}
+
+public partial class Program
+{
 }

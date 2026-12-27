@@ -27,12 +27,12 @@ public sealed class SondaBase(IServiceScopeFactory fabrica) : ISondaBase
 public sealed class BaseDatosHealthCheck(ISondaBase sonda) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(
-        HealthCheckContext contexto,
-        CancellationToken cancelacion = default)
+        HealthCheckContext context,
+        CancellationToken cancellationToken = default)
     {
         try
         {
-            return await sonda.RespondeAsync(cancelacion)
+            return await sonda.RespondeAsync(cancellationToken)
                 ? HealthCheckResult.Healthy("La base responde.")
                 : HealthCheckResult.Unhealthy("La base no responde.");
         }

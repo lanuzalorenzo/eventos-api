@@ -6,8 +6,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EventosApi.Tests;
 
-[Collection(PostgresCollection.Name)]
-public sealed class ColaEventosTests : IAsyncLifetime
+[Collection(PostgresColeccion.Name)]
+public sealed class ColaEventosTests : IAsyncLifetime, IDisposable
 {
     private const string IdPublicacion = "evt_01ARZ3NDEKTSV4RRFFQ69G5FAV";
     private const string IdConcurrencia = "evt_01ARZ3NDEKTSV4RRFFQ69G5FAW";
@@ -18,6 +18,9 @@ public sealed class ColaEventosTests : IAsyncLifetime
     private const string IdLibre = "evt_01ARZ3NDEKTSV4RRFFQ69G5FB1";
     private const string IdReintento = "evt_01ARZ3NDEKTSV4RRFFQ69G5FB2";
     private const string IdForma = "evt_01ARZ3NDEKTSV4RRFFQ69G5FB3";
+
+    private static readonly string[] ClavesDelContrato =
+        ["carga", "estado", "id", "intentos", "lease_hasta", "publicado_en", "resultado", "tipo"];
 
     private readonly PostgresFixture postgres;
     private readonly ApiFactoryConBase fabrica;
@@ -32,9 +35,11 @@ public sealed class ColaEventosTests : IAsyncLifetime
 
     public Task DisposeAsync()
     {
-        fabrica.Dispose();
+        Dispose();
         return Task.CompletedTask;
     }
+
+    public void Dispose() => fabrica.Dispose();
 
     [Fact]
     public async Task Dos_publicaciones_del_mismo_evento_dan_un_solo_registro()
@@ -64,9 +69,7 @@ public sealed class ColaEventosTests : IAsyncLifetime
         var cuerpo = await alta.Content.ReadFromJsonAsync<JsonElement>();
 
         var claves = cuerpo.EnumerateObject().Select(propiedad => propiedad.Name).Order().ToArray();
-        Assert.Equal(
-            new[] { "carga", "estado", "id", "intentos", "lease_hasta", "publicado_en", "resultado", "tipo" },
-            claves);
+        Assert.Equal(ClavesDelContrato, claves);
         Assert.Equal("pendiente", cuerpo.GetProperty("estado").GetString());
         Assert.Equal(JsonValueKind.Null, cuerpo.GetProperty("lease_hasta").ValueKind);
         Assert.Equal(JsonValueKind.Null, cuerpo.GetProperty("resultado").ValueKind);
