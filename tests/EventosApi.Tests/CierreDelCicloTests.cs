@@ -9,8 +9,8 @@ namespace EventosApi.Tests;
 /// Cierre del ciclo: publicar, reclamar, ack con hash, nack con espera y paso
 /// a muertos tras cinco entregas. Todo contra PostgreSQL real.
 /// </summary>
-[Collection(PostgresCollection.Name)]
-public sealed class CierreDelCicloTests : IAsyncLifetime
+[Collection(PostgresColeccion.Name)]
+public sealed class CierreDelCicloTests : IAsyncLifetime, IDisposable
 {
     private const string IdRecorrido = "evt_01ARZ3NDEKTSV4RRFFQ69G5FC0";
     private const string IdEntregaVieja = "evt_01ARZ3NDEKTSV4RRFFQ69G5FC1";
@@ -38,9 +38,11 @@ public sealed class CierreDelCicloTests : IAsyncLifetime
 
     public Task DisposeAsync()
     {
-        fabrica.Dispose();
+        Dispose();
         return Task.CompletedTask;
     }
+
+    public void Dispose() => fabrica.Dispose();
 
     [Fact]
     public async Task Un_recorrido_completo_publica_reclama_ackea_y_queda_consultable()

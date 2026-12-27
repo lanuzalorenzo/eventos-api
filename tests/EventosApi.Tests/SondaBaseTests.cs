@@ -7,7 +7,7 @@ using Npgsql;
 namespace EventosApi.Tests;
 
 /// <summary>La sonda real abre su ámbito y comprueba la conexión de verdad.</summary>
-[Collection(PostgresCollection.Name)]
+[Collection(PostgresColeccion.Name)]
 public sealed class SondaBaseTests(PostgresFixture postgres)
 {
     [Fact]

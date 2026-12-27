@@ -11,8 +11,8 @@ namespace EventosApi.Tests;
 /// Observabilidad de la cola: una traza por operación con el identificador del
 /// evento, contadores que suben y logs que nunca copian la carga.
 /// </summary>
-[Collection(PostgresCollection.Name)]
-public sealed class ObservabilidadTests : IAsyncLifetime
+[Collection(PostgresColeccion.Name)]
+public sealed class ObservabilidadTests : IAsyncLifetime, IDisposable
 {
     private const string Marcador = "NO-DEBE-SALIR-EN-UN-LOG-7f3a";
 
@@ -30,8 +30,14 @@ public sealed class ObservabilidadTests : IAsyncLifetime
 
     public Task DisposeAsync()
     {
-        fabrica.Dispose();
+        Dispose();
         return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        fabrica.Dispose();
+        registros.Dispose();
     }
 
     [Fact]
@@ -278,7 +284,7 @@ public sealed class ObservabilidadTests : IAsyncLifetime
             configuracion["Logging:LogLevel:Microsoft.EntityFrameworkCore.Database.Command"]);
     }
 
-    private Dictionary<string, long> LeerContadores() =>
+    private static Dictionary<string, long> LeerContadores() =>
         new(EscuchaTelemetria.Contadores);
 
     private static string NuevoId() =>
